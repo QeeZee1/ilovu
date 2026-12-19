@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Для тебя</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body {
+            background: #140308;
+            background: -webkit-radial-gradient(50% 45%, circle, #2b0611 0%, #140308 55%, #060103 100%);
+            background: radial-gradient(circle at 50% 45%, #2b0611 0%, #140308 55%, #060103 100%);
+            overflow: hidden;
+            height: 100%;
+            width: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: #fff;
+            -webkit-user-select: none;
+            user-select: none;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            display: block;
+        }
+        .intro-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            -webkit-transform: translate(-50%, -50%) scale(1);
+            transform: translate(-50%, -50%) scale(1);
+            z-index: 3;
+            text-align: center;
+            padding: 34px 38px;
+            background: rgba(65, 10, 26, 0.28);
+            border: 1px solid rgba(190, 30, 70, 0.45);
+            border-radius: 28px;
+            box-shadow: 0 12px 45px rgba(130, 10, 40, 0.45);
+            transition: opacity 0.55s ease, transform 0.65s ease;
+            max-width: 90vw;
+        }
+        .intro-box.hidden {
+            opacity: 0;
+            -webkit-transform: translate(-50%, -50%) scale(0.82);
+            transform: translate(-50%, -50%) scale(0.82);
+            pointer-events: none;
+        }
+        .intro-box h1 {
+            font-size: clamp(1.5rem, 5.5vw, 2.3rem);
+            font-weight: 300;
+            letter-spacing: 2px;
+            color: #fff0f3;
+            text-shadow: 0 0 22px rgba(185, 20, 60, 0.95);
+            line-height: 1.3;
+        }
+        .hint {
+            display: inline-block;
+            margin-top: 16px;
+            font-size: 1rem;
+            color: #f4a2b8;
+            letter-spacing: 4px;
+            text-transform: lowercase;
+            -webkit-animation: pulse 1.6s infinite ease-in-out;
+            animation: pulse 1.6s infinite ease-in-out;
+        }
+        .neon-text-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            -webkit-transform: translate(-50%, -50%) scale(0.75);
+            transform: translate(-50%, -50%) scale(0.75);
+            z-index: 2;
+            text-align: center;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 1.2s ease 0.2s, transform 1.4s ease 0.2s;
+            white-space: nowrap;
+        }
+        .neon-text-box.visible {
+            opacity: 1;
+            -webkit-transform: translate(-50%, -50%) scale(1);
+            transform: translate(-50%, -50%) scale(1);
+        }
+        .neon-text-box .line1 {
+            display: block;
+            font-size: clamp(1.5rem, 5.5vw, 2.7rem);
+            font-weight: 400;
+            letter-spacing: 2px;
+            color: #fff5f7;
+            text-shadow:
+                0 0 6px #ffd6df,
+                0 0 16px #b8143c,
+                0 0 34px #800020,
+                0 0 60px #590016;
+            margin-bottom: 6px;
+        }
+        .neon-text-box .line2 {
+            display: block;
+            font-size: clamp(1.6rem, 6vw, 2.9rem);
+            font-weight: 400;
+            letter-spacing: 3px;
+            color: #ffffff;
+            text-shadow:
+                0 0 6px #ffd6df,
+                0 0 18px #c9184a,
+                0 0 38px #800020,
+                0 0 68px #4a0012;
+        }
+        @-webkit-keyframes pulse {
+            0%, 100% { -webkit-transform: scale(1); opacity: 0.55; }
+            50% { -webkit-transform: scale(1.08); opacity: 1; }
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 0.55; }
+            50% { transform: scale(1.08); opacity: 1; }
+        }
+        @media (max-width: 600px) {
+            .intro-box { padding: 24px 26px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="intro-box" id="intro-box">
+        <h1>открой если ты не жопа</h1>
+        <span class="hint">*нажми*</span>
+    </div>
+
+    <div class="neon-text-box" id="neon-text">
+        <span class="line1">я люблю тебя</span>
+        <span class="line2">жопа</span>
+    </div>
+
+    <canvas id="scene"></canvas>
+
+    <script>
+        var canvas = document.getElementById('scene');
+        var ctx = canvas.getContext('2d');
+        var w = 0;
+        var h = 0;
+
+        var phase = 'idle';
+        var buildupStart = 0;
+        var boomTime = 0;
+        var BUILDUP_DURATION = 2.35;
+
+        var shakeTime = 0;
+        var flashAlpha = 0;
+
+        var mainHeartSprite = null;
+        var mainHeartSize = 0;
+
+        function drawHeartPath(c, x, y, size) {
+            c.beginPath();
+            var top = size * 0.3;
+            c.moveTo(x, y + top);
+            c.bezierCurveTo(x, y, x - size / 2, y, x - size / 2, y + top);
+            c.bezierCurveTo(x - size / 2, y + (size + top) / 2, x, y + (size + top) / 1.4, x, y + size);
+            c.bezierCurveTo(x, y + (size + top) / 1.4, x + size / 2, y + (size + top) / 2, x + size / 2, y + top);
+            c.bezierCurveTo(x + size / 2, y, x, y, x, y + top);
+            c.closePath();
+        }
+
+        function buildMainNeonHeart() {
+            if (w <= 0 || h <= 0) return;
+            mainHeartSize = Math.min(w * 0.80, h * 0.66, 490);
+            var pad = 95;
+            var boxSize = Math.ceil(mainHeartSize + pad * 2);
+
+            var c = document.createElement('canvas');
+            c.width = boxSize;
+            c.height = boxSize;
+            var hctx = c.getContext('2d');
+
+            var cx = boxSize / 2;
+            var topY = pad;
+
+            hctx.save();
+            hctx.shadowBlur = 45;
+            hctx.shadowColor = '#78001e';
+            hctx.strokeStyle = 'rgba(128, 0, 32, 0.72)';
+            hctx.lineWidth = 11;
+            drawHeartPath(hctx, cx, topY, mainHeartSize);
+            hctx.stroke();
+
+            hctx.shadowBlur = 22;
+            hctx.shadowColor = '#a4133c';
+            hctx.strokeStyle = '#a4133c';
+            hctx.lineWidth = 6;
+            drawHeartPath(hctx, cx, topY, mainHeartSize);
+            hctx.stroke();
+
+            hctx.shadowBlur = 9;
+            hctx.shadowColor = '#ffccd5';
+            hctx.strokeStyle = '#ffe5ec';
+            hctx.lineWidth = 2.2;
+            drawHeartPath(hctx, cx, topY, mainHeartSize);
+            hctx.stroke();
+
+            var innerSize = mainHeartSize * 0.90;
+            var innerTopY = topY + (mainHeartSize - innerSize) * 0.48;
+            hctx.shadowBlur = 15;
+            hctx.shadowColor = '#800f2f';
+            hctx.strokeStyle = 'rgba(185, 28, 70, 0.8)';
+            hctx.lineWidth = 2.2;
+            drawHeartPath(hctx, cx, innerTopY, innerSize);
+            hctx.stroke();
+
+            var grad = hctx.createRadialGradient(
+                cx, topY + mainHeartSize * 0.48, 10,
+                cx, topY + mainHeartSize * 0.48, mainHeartSize * 0.55
+            );
+            grad.addColorStop(0, 'rgba(128, 0, 32, 0.28)');
+            grad.addColorStop(1, 'rgba(70, 0, 18, 0.0)');
+            hctx.fillStyle = grad;
+            drawHeartPath(hctx, cx, topY, mainHeartSize);
+            hctx.fill();
+
+            hctx.restore();
+            mainHeartSprite = c;
+        }
+
+        function resize() {
+            w = canvas.width = window.innerWidth || document.documentElement.clientWidth || 360;
+            h = canvas.height = window.innerHeight || document.documentElement.clientHeight || 640;
+            buildMainNeonHeart();
+        }
+        window.addEventListener('resize', resize);
+        window.addEventListener('orientationchange', function() {
+            setTimeout(resize, 150);
+        });
+        resize();
+
+        function createSprite(size, drawFn) {
+            var c = document.createElement('canvas');
+            c.width = size;
+            c.height = size;
+            drawFn(c.getContext('2d'), size / 2, size / 2);
+            return c;
+        }
+
+        var cherryPalettes = [
+            { glow: '#800f2f', core: '#ffccd5' },
+            { glow: '#a4133c', core: '#ffb3c1' },
+            { glow: '#590d22', core: '#ff8fa3' },
+            { glow: '#9e0031', core: '#ffe5ec' },
+            { glow: '#6e0722', core: '#f4a2b8' }
+        ];
+
+        var balloonSprites = cherryPalettes.map(function(p) {
+            return createSprite(110, function(c, cx) {
+                var s = 42;
+                var topY = 14;
+
+                c.strokeStyle = p.core;
+                c.globalAlpha = 0.5;
+                c.lineWidth = 1.4;
+                c.beginPath();
+                c.moveTo(cx, topY + s);
+                c.quadraticCurveTo(cx + 5, topY + s + 18, cx, topY + s + 38);
+                c.stroke();
+                c.globalAlpha = 1;
+
+                c.save();
+                c.shadowBlur = 15;
+                c.shadowColor = p.glow;
+                c.fillStyle = p.glow + '44';
+                drawHeartPath(c, cx, topY, s);
+                c.fill();
+
+                c.strokeStyle = p.glow;
+                c.lineWidth = 3.2;
+                drawHeartPath(c, cx, topY, s);
+                c.stroke();
+
+                c.strokeStyle = p.core;
+                c.lineWidth = 1.2;
+                drawHeartPath(c, cx, topY, s);
+                c.stroke();
+
+                c.strokeStyle = p.core;
+                c.lineWidth = 1.4;
+                drawHeartPath(c, cx, topY + 11, s * 0.35);
+                c.stroke();
+                c.restore();
+            });
+        });
+
+        var flowerSprites = [
+            createSprite(76, function(c, cx, cy) {
+                c.translate(cx, cy);
+                c.fillStyle = '#fff0f3';
+                for (var i = 0; i < 6; i++) {
+                    c.rotate(Math.PI / 3);
+                    c.beginPath();
+                    c.moveTo(0, 0);
+                    c.quadraticCurveTo(7, -9, 0, -26);
+                    c.quadraticCurveTo(-7, -9, 0, 0);
+                    c.fill();
+                }
+                c.fillStyle = '#ffd166';
+                c.beginPath();
+                c.arc(0, 0, 3, 0, Math.PI * 2);
+                c.fill();
+            }),
+            createSprite(76, function(c, cx, cy) {
+                c.translate(cx, cy);
+                c.fillStyle = '#ffe5ec';
+                for (var i = 0; i < 7; i++) {
+                    c.rotate((Math.PI * 2) / 7);
+                    c.beginPath();
+                    c.ellipse(0, -12, 6.5, 10, 0, 0, Math.PI * 2);
+                    c.fill();
+                }
+                c.fillStyle = '#2b0611';
+                c.beginPath();
+                c.arc(0, 0, 4.5, 0, Math.PI * 2);
+                c.fill();
+            }),
+            createSprite(84, function(c, cx, cy) {
+                c.translate(cx, cy);
+                c.strokeStyle = '#b8143c';
+                c.lineWidth = 1.8;
+                for (var i = 0; i < 6; i++) {
+                    c.rotate(Math.PI / 3);
+                    c.beginPath();
+                    c.moveTo(0, 0);
+                    c.quadraticCurveTo(4, -14, -2, -23);
+                    c.stroke();
+                    c.beginPath();
+                    c.moveTo(0, 0);
+                    c.bezierCurveTo(11, -16, 16, -29, 7, -36);
+                    c.stroke();
+                }
+            })
+        ];
+
+        function VortexStream() {
+            this.angle = Math.random() * Math.PI * 2;
+            this.radius = Math.max(w, h) * (0.55 + Math.random() * 0.45);
+            this.speedAngle = (Math.random() * 0.045 + 0.035) * (Math.random() > 0.25 ? 1 : -1);
+            this.speedIn = Math.random() * 4.5 + 3.5;
+            this.size = Math.random() * 2.6 + 1.4;
+            var cols = ['#ffe5ec', '#a4133c', '#800f2f', '#c9184a', '#590d22'];
+            this.color = cols[Math.floor(Math.random() * cols.length)];
+            this.trail = [];
+        }
+        VortexStream.prototype.update = function(progress) {
+            var boost = 1 + progress * 2.4;
+            this.angle += this.speedAngle * boost;
+            this.radius -= this.speedIn * boost;
+
+            var x = w / 2 + Math.cos(this.angle) * this.radius;
+            var y = h / 2 + Math.sin(this.angle) * this.radius;
+            this.trail.push({ x: x, y: y });
+            if (this.trail.length > 9) this.trail.shift();
+
+            if (this.radius <= 14) {
+                this.radius = Math.max(w, h) * (0.5 + Math.random() * 0.4);
+                this.trail = [];
+            }
+        };
+        VortexStream.prototype.draw = function() {
+            if (this.trail.length < 2) return;
+            ctx.strokeStyle = this.color;
+            ctx.lineWidth = this.size;
+            ctx.beginPath();
+            ctx.moveTo(this.trail[0].x, this.trail[0].y);
+            for (var i = 1; i < this.trail.length; i++) {
+                ctx.lineTo(this.trail[i].x, this.trail[i].y);
+            }
+            ctx.stroke();
+        };
+
+        var vortexStreams = [];
+
+        function Shockwave(x, y, maxR, color, isHeart, slowFactor) {
+            this.x = x;
+            this.y = y;
+            this.r = 14;
+            this.maxR = maxR;
+            this.color = color;
+            this.isHeart = isHeart;
+            this.alpha = 1;
+            this.slowFactor = slowFactor || 1;
+        }
+        Shockwave.prototype.update = function() {
+            this.r += ((this.maxR - this.r) * 0.042 + 1.8) * this.slowFactor;
+            this.alpha = Math.max(0, 1 - this.r / this.maxR);
+        };
+        Shockwave.prototype.draw = function() {
+            if (this.alpha <= 0) return;
+            ctx.save();
+            ctx.globalAlpha = this.alpha;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = this.color;
+            ctx.lineWidth = 4.5 * this.alpha + 1;
+            if (this.isHeart) {
+                drawHeartPath(ctx, this.x, this.y - this.r * 0.5, this.r);
+            } else {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+            }
+            ctx.stroke();
+            ctx.restore();
+        };
+
+        function Spark(x, y, power, slowMotion) {
+            this.x = x;
+            this.y = y;
+            var angle = Math.random() * Math.PI * 2;
+            var speed = (Math.random() * 5.2 + 1.6) * power;
+            this.vx = Math.cos(angle) * speed;
+            this.vy = Math.sin(angle) * speed;
+            this.alpha = 1;
+            this.decay = slowMotion ? (Math.random() * 0.009 + 0.007) : (Math.random() * 0.016 + 0.012);
+            this.drag = slowMotion ? 0.965 : 0.945;
+            this.gravity = slowMotion ? 0.025 : 0.05;
+            this.size = Math.random() * 3 + 1.5;
+            var cols = ['#ffe5ec', '#a4133c', '#800f2f', '#c9184a', '#ffb3c1'];
+            this.color = cols[Math.floor(Math.random() * cols.length)];
+        }
+        Spark.prototype.update = function() {
+            this.vx *= this.drag;
+            this.vy *= this.drag;
+            this.vy += this.gravity;
+            this.x += this.vx;
+            this.y += this.vy;
+            this.alpha -= this.decay;
+        };
+        Spark.prototype.draw = function() {
+            if (this.alpha <= 0) return;
+            ctx.globalAlpha = this.alpha;
+            ctx.fillStyle = this.color;
+            ctx.fillRect(this.x, this.y, this.size, this.size);
+        };
+
+        function Flower(initial) {
+            this.reset(initial);
+        }
+        Flower.prototype.reset = function(initial) {
+            this.x = Math.random() * w;
+            this.y = initial ? Math.random() * h : h + 50;
+            this.scale = Math.random() * 0.5 + 0.6;
+            this.vy = -(Math.random() * 0.55 + 0.25);
+            this.vx = (Math.random() - 0.5) * 0.3;
+            this.angle = Math.random() * Math.PI * 2;
+            this.spin = (Math.random() - 0.5) * 0.007;
+            this.sprite = flowerSprites[Math.floor(Math.random() * flowerSprites.length)];
+            this.alpha = Math.random() * 0.35 + 0.45;
+        };
+        Flower.prototype.update = function() {
+            this.y += this.vy;
+            this.x += this.vx + Math.sin(this.y * 0.01) * 0.2;
+            this.angle += this.spin;
+            if (this.y < -50) this.reset(false);
+        };
+        Flower.prototype.draw = function() {
+            ctx.save();
+            ctx.globalAlpha = this.alpha;
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+            var s = this.sprite.width * this.scale;
+            ctx.drawImage(this.sprite, -s / 2, -s / 2, s, s);
+            ctx.restore();
+        };
+
+        function Balloon(x, y, burst) {
+            this.x = x !== undefined ? x : Math.random() * w;
+            this.y = y !== undefined ? y : h + 60;
+            this.scale = Math.random() * 0.45 + 0.7;
+            this.sprite = balloonSprites[Math.floor(Math.random() * balloonSprites.length)];
+            this.vy = burst ? -(Math.random() * 3.4 + 2.0) : -(Math.random() * 1.4 + 0.9);
+            this.vx = burst ? (Math.random() - 0.5) * 4.5 : (Math.random() - 0.5) * 0.4;
+            this.sway = Math.random() * Math.PI * 2;
+            this.burst = Boolean(burst);
+        }
+        Balloon.prototype.update = function() {
+            this.y += this.vy;
+            this.x += this.vx + Math.sin(this.y * 0.015 + this.sway) * 0.5;
+            if (this.burst) {
+                this.vx *= 0.97;
+                if (this.vy < -1.5) this.vy += 0.04;
+            }
+        };
+        Balloon.prototype.draw = function() {
+            var s = this.sprite.width * this.scale;
+            ctx.drawImage(this.sprite, this.x - s / 2, this.y - 20, s, s);
+        };
+
+        var flowers = [];
+        for (var i = 0; i < 24; i++) {
+            flowers.push(new Flower(true));
+        }
+        var balloons = [];
+        var shockwaves = [];
+        var sparks = [];
+
+        var introBox = document.getElementById('intro-box');
+        var neonText = document.getElementById('neon-text');
+
+        function nowMs() {
+            return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+        }
+
+        function executeGrandBoom() {
+            phase = 'opened';
+            boomTime = nowMs();
+            neonText.classList.add('visible');
+
+            flashAlpha = 0.55;
+            shakeTime = 24;
+
+            var cx = w / 2;
+            var cy = h / 2;
+            var maxRadius = Math.max(w, h) * 0.9;
+
+            shockwaves.push(new Shockwave(cx, cy, maxRadius, '#ffd6df', true, 0.72));
+            shockwaves.push(new Shockwave(cx, cy, maxRadius * 0.85, '#a4133c', true, 0.65));
+            shockwaves.push(new Shockwave(cx, cy, maxRadius * 0.72, '#590d22', false, 0.58));
+
+            for (var i = 0; i < 150; i++) {
+                sparks.push(new Spark(cx, cy, 1.35, true));
+            }
+            for (var j = 0; j < 20; j++) {
+                balloons.push(new Balloon(Math.random() * w, h + Math.random() * 140, true));
+            }
+        }
+
+        function triggerClickBurst(x, y) {
+            shockwaves.push(new Shockwave(x, y, 240, '#a4133c', true, 0.85));
+            shockwaves.push(new Shockwave(x, y, 175, '#ffd6df', false, 0.85));
+            for (var i = 0; i < 34; i++) {
+                sparks.push(new Spark(x, y, 0.85, true));
+            }
+            for (var j = 0; j < 5; j++) {
+                var offsetX = (Math.random() - 0.5) * 90;
+                var offsetY = (Math.random() - 0.5) * 50;
+                balloons.push(new Balloon(x + offsetX, y + offsetY, true));
+            }
+        }
+
+        var lastTapTime = 0;
+        function startShow(e) {
+            var t = nowMs();
+            if (t - lastTapTime < 150) return;
+            lastTapTime = t;
+
+            var x = w / 2;
+            var y = h / 2;
+            if (e) {
+                if (e.touches && e.touches.length > 0) {
+                    x = e.touches[0].clientX;
+                    y = e.touches[0].clientY;
+                } else if (e.changedTouches && e.changedTouches.length > 0) {
+                    x = e.changedTouches[0].clientX;
+                    y = e.changedTouches[0].clientY;
+                } else if (e.clientX !== undefined) {
+                    x = e.clientX;
+                    y = e.clientY;
+                }
+            }
+
+            if (phase === 'idle') {
+                phase = 'buildup';
+                buildupStart = t;
+                introBox.classList.add('hidden');
+                vortexStreams = [];
+                for (var i = 0; i < 85; i++) {
+                    vortexStreams.push(new VortexStream());
+                }
+            } else if (phase === 'opened') {
+                triggerClickBurst(x, y);
+            }
+        }
+
+        window.addEventListener('touchstart', startShow, { passive: true });
+        window.addEventListener('mousedown', startShow);
+
+        var timer = 0;
+        function animate() {
+            var now = nowMs();
+            ctx.save();
+
+            if (shakeTime > 0) {
+                var mag = (shakeTime / 24) * 6.5;
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+                shakeTime--;
+            }
+
+            ctx.clearRect(-20, -20, w + 40, h + 40);
+
+            for (var i = 0; i < flowers.length; i++) {
+                flowers[i].update();
+                flowers[i].draw();
+            }
+
+            if (phase === 'buildup') {
+                var elapsed = (now - buildupStart) * 0.001;
+                var progress = Math.min(1, elapsed / BUILDUP_DURATION);
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+
+                for (var v = 0; v < vortexStreams.length; v++) {
+                    vortexStreams[v].update(progress);
+                    vortexStreams[v].draw();
+                }
+
+                var coreR = 12 + Math.pow(progress, 2.2) * 95;
+                var grad = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, coreR * 2.2);
+                grad.addColorStop(0, '#ffe5ec');
+                grad.addColorStop(0.35, 'rgba(164, 19, 60, 0.9)');
+                grad.addColorStop(0.7, 'rgba(89, 13, 34, 0.45)');
+                grad.addColorStop(1, 'rgba(60, 0, 18, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(w / 2, h / 2, coreR * 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                var miniHeart = 24 + Math.pow(progress, 1.8) * 110;
+                ctx.strokeStyle = 'rgba(255, 214, 223, ' + (0.3 + progress * 0.7) + ')';
+                ctx.lineWidth = 2 + progress * 2.5;
+                drawHeartPath(ctx, w / 2, h / 2 - miniHeart * 0.5, miniHeart);
+                ctx.stroke();
+
+                ctx.restore();
+
+                if (progress >= 1) {
+                    executeGrandBoom();
+                }
+            }
+
+            if (phase === 'opened') {
+                var openElapsed = (now - boomTime) * 0.001;
+                var reveal = Math.min(1, openElapsed / 1.25);
+                var easeOut = 1 - Math.pow(1 - reveal, 3);
+                var beat = 1 + Math.sin(openElapsed * 3.0) * 0.025 + Math.sin(openElapsed * 6.0) * 0.012;
+
+                if (mainHeartSprite) {
+                    var drawSize = mainHeartSprite.width * (0.25 + 0.75 * easeOut) * beat;
+                    ctx.save();
+                    ctx.globalAlpha = Math.min(1, openElapsed / 0.65);
+                    ctx.globalCompositeOperation = 'lighter';
+                    ctx.drawImage(
+                        mainHeartSprite,
+                        w / 2 - drawSize / 2,
+                        h / 2 - drawSize / 2 + 12,
+                        drawSize,
+                        drawSize
+                    );
+                    ctx.restore();
+                }
+
+                if (timer % 45 === 0 && balloons.length < 34) {
+                    balloons.push(new Balloon());
+                }
+            }
+            timer++;
+
+            for (var s = shockwaves.length - 1; s >= 0; s--) {
+                shockwaves[s].update();
+                shockwaves[s].draw();
+                if (shockwaves[s].alpha <= 0) shockwaves.splice(s, 1);
+            }
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            for (var k = sparks.length - 1; k >= 0; k--) {
+                sparks[k].update();
+                sparks[k].draw();
+                if (sparks[k].alpha <= 0) sparks.splice(k, 1);
+            }
+            ctx.restore();
+            ctx.globalAlpha = 1;
+
+            for (var b = balloons.length - 1; b >= 0; b--) {
+                balloons[b].update();
+                balloons[b].draw();
+                if (balloons[b].y < -120) balloons.splice(b, 1);
+            }
+
+            if (flashAlpha > 0) {
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = 'rgba(164, 19, 60, ' + flashAlpha + ')';
+                ctx.fillRect(-20, -20, w + 40, h + 40);
+                ctx.restore();
+                flashAlpha = Math.max(0, flashAlpha - 0.016);
+            }
+
+            ctx.restore();
+            requestAnimationFrame(animate);
+        }
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
